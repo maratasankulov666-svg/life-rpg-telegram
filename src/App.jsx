@@ -130,7 +130,7 @@ import {
   Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis,
 } from 'recharts';
 import { GoalTrail, RidgePanorama, DeadlineSeal, TrophyShelf, TrophyCup, SpherePicker, GoalCeremony, useGoalsCss, useHighlight, sphereMeta, daysLeft, plural, GOAL_CAMPS, GOAL_SUMMIT } from './goalsUI.jsx';
-import { DayRoad, ActionTicket, EnergyPips, StreakFlame, FlameIcon, flameTier, STREAK_MILESTONES, ChestCeremony, TrainingSoon, StatTile, PixelIcon, STAT_RU, STAT_COLOR, PAPER } from './actionsUI.jsx';
+import { DayRoad, ActionTicket, EnergyPips, StreakFlame, FlameIcon, flameTier, STREAK_MILESTONES, ChestCeremony, TrainingSoon, TrainingRoom, StatTile, PixelIcon, STAT_RU, STAT_COLOR, PAPER } from './actionsUI.jsx';
 import { WorldMapPixel, SkyIslandsMap, HeroRankCard, StatRow, StageMini, LANDS, STAGES as LAND_STAGES, stageOf, rankOf } from './progressUI.jsx';
 import { TreasuryScene, DebtBossSprite, HpBar, DamagePop, PiggyJar, WeekBars, GradeBadge, QuickEntrySheet, CatIcon, CatBadge, CAT_COLOR, fmtMoney, useFinanceCss } from './financeUI.jsx';
 import { StudioScene, PlayPlaque, RhythmDots, StageTrack, SUB_MILESTONES, milestoneInfo, fmtCompact, useCreatorCss } from './creatorUI.jsx';
@@ -247,7 +247,7 @@ import { PixelRoomScene, RoomItemThumb, ROOM_SLOTS, ROOM_CATALOG, roomItemById, 
 //       вспышка острова при переходе на новую стадию.
 // 17.3 — чистка после аудита: обучающая плашка закрывается и показывается только в первый день, шапка и
 //       подсказки целиком на русском, диагностика без «undefined», подписи графика не обрезаются, сборка разбита на части.
-const APP_VERSION = '17.3';
+const APP_VERSION = '17.4';
 
 const COLORS = {
   // Бумажная тема (тёплый «журнальный» минимализм): кремовая бумага, чернильный текст, терракотовый акцент.
@@ -2106,6 +2106,7 @@ function defaultState() {
   STATS_DEF.forEach(s => { stats[s.key] = 20; });
   return {
     character: { name: 'Герой', level: 1, xp: 0, title: null, photo: null },
+    trainingRewards: {}, // какие награды «Проекта 78» уже выданы: 'workout:2026-12-20' → время
     firstOpenedAt: null, // дата первого запуска — для счётчика "дней в игре"
     playLog: [], // ['2026-09-01', ...] — уникальные дни, когда открывали игру, для календаря
     coins: 50,
@@ -2570,12 +2571,22 @@ const TRAINING_PRESETS = [
   { key: 'walk', label: 'Ходьба', stat: 'physical', energy: 8, xp: 20, hint: 'Лёгкая активность' },
 ];
 
+// Сколько даёт «Проект 78» в игре (см. onTrainingReward в LifeRPG).
+const TRAINING_REWARDS = {
+  workout: { xp: 50, coins: 10, stat: 'physical', dated: true, label: 'силовая в зале' },
+  cardio: { xp: 40, coins: 8, stat: 'physical', dated: true, label: 'кардио' },
+  day: { xp: 20, coins: 0, stat: null, dated: true, label: 'день засчитан в «Проекте 78»' },
+  record: { xp: 15, coins: 0, stat: null, dated: true, label: 'личный рекорд' },
+  badge: { xp: 25, coins: 10, stat: null, dated: false, label: 'достижение зала' },
+  level: { xp: 30, coins: 15, stat: null, dated: false, label: 'новый уровень зала' },
+};
+
 function ActionsHub({
   state, energy, completeQuest, completeHabit, addHabit, addQuest, setHabitOrder,
   activeQuests, laterQuests, postponeQuest, skipQuest, skipTarget, setSkipTarget,
   movePriority, reactivateQuest, deleteQuest, showAddQuest, setShowAddQuest, addQuestForm,
   dismissedEvolutions, dismissEvolution, hitBossQuest,
-  habits, deleteHabit, claimDayChest,
+  habits, deleteHabit, claimDayChest, onTrainingReward,
   sub, setSub,
 }) {
   const today = todayStr();
@@ -2779,7 +2790,10 @@ function ActionsHub({
 
       {sub === 'training' && (
         <div style={{ marginTop: 14 }}>
-          <TrainingSoon />
+          <TrainingRoom
+            callAI={(system, messages, extra) => callClaudeAPIWithRetry(system, messages, 2, extra)}
+            onReward={onTrainingReward}
+          />
         </div>
       )}
 
@@ -6118,6 +6132,34 @@ function addYouTubeQuest(ch, metric, delta) {
   function patchYoutube(mut) {
     setState(prev => ({ ...prev, youtube: mut(normalizeYoutube(prev.youtube)) }));
   }
+  // Награды за «Проект 78» (раздел «Тренировки»). Каждая награда выдаётся один раз:
+  // тренировка/кардио/зачёт дня — раз в день и только за сегодня или вчера; рекорд, достижение, уровень зала — по своему id.
+  function onTrainingReward(kind, info = {}) {
+    const R = TRAINING_REWARDS[kind];
+    if (!R) return;
+    const localDay = off => { const d = new Date(); d.setDate(d.getDate() - off); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    if (R.dated && ![localDay(0), localDay(1)].includes(info.date)) return;
+    const key = `${kind}:${R.dated ? info.date : (info.id || info.level || '')}`;
+    setState(prev => {
+      const got = prev.trainingRewards || {};
+      if (got[key]) return prev;
+      const { character, leveledUp, bonusCoins } = applyXP(prev.character, R.xp);
+      const what = R.label + (info.title ? `: ${info.title}` : '');
+      let chronicle = pushChronicle(prev.chronicle, R.stat ? 'QUEST_COMPLETED' : 'SYSTEM', `🏋️ +${R.xp} XP${R.coins ? `, +${R.coins} монет` : ''} — ${what}`);
+      let extra = {};
+      const coins = R.coins + (bonusCoins || 0);
+      if (coins > 0) extra = applyCoinLedger(prev, 'earn', coins, 'training', `Проект 78: ${what}`);
+      if (R.stat) extra.stats = { ...prev.stats, [R.stat]: Math.min(100, (prev.stats[R.stat] || 0) + 1) };
+      if (leveledUp) {
+        chronicle = pushChronicle(chronicle, 'LEVEL_UP', `Новый уровень! Теперь ты ${character.level} уровня.`);
+        gameFeedback('LEVEL_UP', { level: character.level });
+      } else gameFeedback('XP_GAIN', { xp: R.xp });
+      const keys = Object.keys(got);
+      const trimmed = keys.length > 400 ? Object.fromEntries(keys.slice(-300).map(k => [k, got[k]])) : got;
+      return { ...prev, ...extra, character, chronicle, trainingRewards: { ...trimmed, [key]: Date.now() } };
+    });
+  }
+
   function onCreatorAction(kind, title) {
     setState(prev => {
       // stage — шаг ролика по конвейеру, publish — выпуск (+монеты и «Творчество»), plan — план от ИИ.
@@ -7106,7 +7148,7 @@ useEffect(() => {
               reactivateQuest={reactivateQuest} deleteQuest={deleteQuest}
               showAddQuest={showAddQuest} setShowAddQuest={setShowAddQuest}
               dismissedEvolutions={state.dismissedEvolutions} dismissEvolution={dismissEvolution}
-              hitBossQuest={hitBossQuest} claimDayChest={claimDayChest}
+              hitBossQuest={hitBossQuest} claimDayChest={claimDayChest} onTrainingReward={onTrainingReward}
               habits={state.habits} deleteHabit={deleteHabit}
               sub={subTab.actions || 'all'} setSub={k => setSubTab(s => ({ ...s, actions: k }))}
             />
@@ -7585,7 +7627,10 @@ function computeDailyGoalsStatus(state) {
   const today = todayStr();
   const completedTodayByStat = stat => state.quests.some(q => q.status === 'completed' && q.stat === stat && q.completedAt
     && new Date(q.completedAt).toISOString().slice(0, 10) === today);
-  const training = completedTodayByStat('physical') || state.habits.some(h => h.stat === 'physical' && h.lastDoneDate === today);
+  const nowD = new Date(), localToday = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
+  const p78 = state.trainingRewards || {};
+  const training = completedTodayByStat('physical') || state.habits.some(h => h.stat === 'physical' && h.lastDoneDate === today)
+    || !!(p78['workout:' + localToday] || p78['cardio:' + localToday]);
   const study = completedTodayByStat('knowledge') || state.habits.some(h => h.stat === 'knowledge' && h.lastDoneDate === today);
   const todayNutrition = state.nutrition.entries.filter(e => e.date === today);
   const cw = latestWeight(state.body);
@@ -7605,7 +7650,7 @@ function computeDailyGoalsStatus(state) {
 function DailyGoalsPanel({ state, setTab, setSubTab }) {
   const goals = computeDailyGoalsStatus(state);
   function goTo(key) {
-    if (key === 'training') { setTab('actions'); setSubTab(s => ({ ...s, actions: 'habits' })); }
+    if (key === 'training') { setTab('actions'); setSubTab(s => ({ ...s, actions: 'training' })); }
     else if (key === 'study') { setTab('actions'); setSubTab(s => ({ ...s, actions: 'quests' })); }
     else if (key === 'nutrition') { setTab('profile'); setSubTab(s => ({ ...s, profile: 'body' })); }
     else { setTab('progress'); setSubTab(s => ({ ...s, progress: 'stats' })); }
@@ -7662,7 +7707,7 @@ function GameSceneCenter({ body, currentWeight }) {
 
 const BOTTOM_GAME_NAV = [
   { key: 'character', label: 'Персонаж', icon: HandMetal, go: (setTab) => setTab('home') },
-  { key: 'training', label: 'Тренировка', icon: Dumbbell, go: (setTab, setSubTab) => { setTab('actions'); setSubTab(s => ({ ...s, actions: 'habits' })); } },
+  { key: 'training', label: 'Тренировка', icon: Dumbbell, go: (setTab, setSubTab) => { setTab('actions'); setSubTab(s => ({ ...s, actions: 'training' })); } },
   { key: 'quests', label: 'Задания', icon: ScrollText, go: (setTab, setSubTab) => { setTab('actions'); setSubTab(s => ({ ...s, actions: 'quests' })); } },
   { key: 'skills', label: 'Навыки', icon: Brain, go: (setTab, setSubTab) => { setTab('progress'); setSubTab(s => ({ ...s, progress: 'stats' })); } },
   { key: 'inventory', label: 'Инвентарь', icon: Backpack, go: (setTab, setSubTab) => { setTab('progress'); setSubTab(s => ({ ...s, progress: 'inventory' })); } },
@@ -11650,6 +11695,7 @@ function TelegramDiagnosticsCard() {
 }
 
 const WHATS_NEW = [
+  { v: '17.4', t: 'Зал открыт: «Проект 78» теперь внутри игры, во вкладке «Тренировки». Всё как было — зал, еда, сон, цели, тренер, фото — а за тренировки, кардио, рекорды и засчитанные дни герой получает опыт, монеты и «Тело»' },
   { v: '17.3', t: 'Чистка: больше места на экранах (обучающая плашка закрывается), всё на русском, поправлены график и диагностика, игра открывается быстрее' },
   { v: '17.2', t: 'Новая карта мира: парящие острова-стихии растут от скалы до легендарного острова с рунами, мосты между открытыми землями, небо по времени суток' },
   { v: '17.1', t: 'Герой носит своё снаряжение: от деревянного меча до драконьего клинка и парящей короны. В лавке легендарки и мифы — живые сцены, 5 новых рамок и 6 новых аур' },
@@ -11864,7 +11910,7 @@ function SettingsTab({ character, setCharacterName, resetAllData, resetProgressK
             <span style={{ fontSize: 13, lineHeight: 1.4 }}>{w.t}</span>
           </div>
         ))}
-        <div style={{ fontSize: 11.5, color: COLORS.textMuted, marginTop: 6 }}>Скоро: тренировки «Проект 78» и тело, голоса наставников через Google и Azure.</div>
+        <div style={{ fontSize: 11.5, color: COLORS.textMuted, marginTop: 6 }}>Скоро: голоса наставников через Google и Azure.</div>
       </SettingsSection>
 
       <SettingsSection title="Опасная зона" icon={pxIcon('boss', COLORS.crimson)} color={COLORS.crimson} open={open === 'danger'} onToggle={() => toggle('danger')}>

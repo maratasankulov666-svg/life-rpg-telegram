@@ -1,6 +1,7 @@
 // actionsUI.jsx — игровые элементы раздела «Действия» в стиле «бумага + пиксель».
 // Только отображение: логику (выполнить, отложить, атаковать босса) передаёт App.jsx через props.
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { mountProject78 } from './project78.js';
 import { createPortal } from 'react-dom';
 
 export const PAPER = {
@@ -441,7 +442,25 @@ export function ChestCeremony({ rewards, fx, renderItem, onClaim }) {
   return typeof document !== 'undefined' ? createPortal(view, document.body) : view;
 }
 
-// ---------- Заготовка под тренировки («Проект 78») ----------
+// ---------- Тренировки «Проект 78» внутри игры ----------
+// Весь «Проект 78» (зал, еда, сон, цели, тренер) рисуется в своём Shadow DOM, см. project78.js.
+export function TrainingRoom({ callAI, onReward }) {
+  const hostRef = useRef(null);
+  const rewardRef = useRef(onReward);
+  rewardRef.current = onReward;
+  useEffect(() => {
+    if (!hostRef.current) return undefined;
+    const h = mountProject78(hostRef.current, {
+      storage: typeof window !== 'undefined' ? window.storage : null,
+      callAI,
+      onReward: (kind, info) => { if (rewardRef.current) rewardRef.current(kind, info); },
+    });
+    return () => h.unmount();
+  }, []);
+  return <div ref={hostRef} className="lrpg-stagger" style={{ borderRadius: 24, overflow: 'hidden' }} />;
+}
+
+// ---------- Старая заглушка (не используется) ----------
 export function TrainingSoon() {
   useCss();
   return (
