@@ -11,6 +11,7 @@ Commands: `npm run dev`, `npm run build` (the only check available — there are
 ## Files
 | File | What it is |
 |---|---|
+| `scene.html` + `src/game/` | **New game foundation** (PixiJS 8, drawn art). `engine/`: `world` (canvas, camera, 844-unit-high coords), `tween` (Timeline: hitStop/slow), `actor` (image → live mesh: breath + cloth zones, poses), `fx`, `audio` (synth). `scenes/`: `camp`, `battle`. `content/actors.js`: anchors/cloth zones/enemy stats. `scene.js`: live demo page (`?manual` = step frames from tests via `__world.step(ms)`). Art pipeline: `tools/art/cutout.py`. Do not generate images: write prompts for the user (Nano Banana) |
 | `src/App.jsx` | The whole game: logic, state, UI, all tabs. Theme = `COLORS` (paper palette) + the CSS block in `LifeRPG` ("PAPER THEME" overrides at its end) |
 | `src/actionsUI.jsx` | Game UI for the Actions section: `DayRoad`, `ActionTicket` (stamp «ГОТОВО»), `PixelIcon`/`StatTile`, `StreakFlame`/`FlameIcon` (8 flame tiers, `flameTier`), `ChestCeremony` (portal), `EnergyPips`, `TrainingSoon`; `STAT_RU`/`STAT_COLOR` |
 | `src/goalsUI.jsx` | Goals section UI ("atlas of expeditions"): `RidgePanorama` (goal = mountain), `GoalTrail` (camps 25/50/75 + summit flag), `DeadlineSeal`, `TrophyShelf`/`TrophyCup`, `SpherePicker`, `GoalCeremony` (camp toast / summit portal), `SPHERE_META`/`sphereMeta`, `GOAL_CAMPS`/`GOAL_SUMMIT` rewards |
