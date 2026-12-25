@@ -16,6 +16,7 @@ export default defineConfig({
           if (!id.includes('node_modules')) return undefined;
           if (id.includes('recharts') || id.includes('d3-') || id.includes('victory')) return 'charts';
           if (id.includes('lucide')) return 'icons';
+          if (id.includes('node_modules/three/')) return 'three';
           if (!/node_modules\/(react|react-dom|scheduler)\//.test(id) && /pixi|@fontsource|earcut|@xmldom|parse-svg-path|ismobilejs|tiny-lru|gifuct|js-binary-schema/.test(id)) return 'game'; // движок новой игры не грузим в старую
           return 'vendor';
         },

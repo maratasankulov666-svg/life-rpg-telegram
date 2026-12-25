@@ -42,7 +42,6 @@ export function campScene(world) {
   const hero = root.addChild(new Actor(HERO_SIT, T));
   const front = root.addChild(new Particles(fxTex));
   let map, fire = [0, 0], S = 1, boost = 0, acc = 0, emb = 0, t = 0;
-  audio.fire(true);
 
   return {
     layout() {
@@ -85,6 +84,5 @@ export function campScene(world) {
       for (emb += dt; emb > 420; emb -= 420) front.add({ x: Math.random() * world.W, y: H * (0.35 + Math.random() * 0.5), vy: -6, vx: 5, wob: 18, size: 5, life: 4200, tint: 0x9ff5e4, alpha: 0.7, fadeIn: 0.4 });
       fireP.update(dt); front.update(dt);
     },
-    destroy() { audio.fire(false); },
   };
 }

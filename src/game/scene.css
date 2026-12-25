@@ -5,6 +5,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 #stage{position:fixed;inset:0;margin:auto;width:min(100vw,62dvh);height:100dvh;overflow:hidden;user-select:none;-webkit-user-select:none}
 #stage canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
+#code canvas{touch-action:none}
 #vig{position:absolute;inset:0;pointer-events:none;background:linear-gradient(#04080be0,transparent 17%,transparent 70%,#04080bf2 97%),radial-gradient(ellipse 85% 70% at 50% 48%,transparent 55%,#02050799)}
 #hurt{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 50% 50%,transparent 40%,#b3160fb0)}
 #hurt.on{animation:hurt .5s ease-out}@keyframes hurt{0%{opacity:1}100%{opacity:0}}
@@ -24,6 +25,7 @@ h1{font:800 34px/1 'Alegreya SC',serif;margin:0;text-shadow:0 2px 14px #000}
 .acts{display:flex;gap:12px;align-items:stretch}
 .btn{flex:1;min-height:62px;position:relative;isolation:isolate;font:800 21px/1 'Alegreya SC',serif!important;transition:transform .09s,opacity .2s,filter .2s}
 .btn::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#ff9a48,#d8480f);clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);transition:inherit}
+.foes button{text-shadow:0 1px 6px #000}
 .btn.dark::before{background:linear-gradient(180deg,#24414a,#11242b)}
 .btn.main{color:#220a02}
 .btn:active{transform:scale(.95)}
